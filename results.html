@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Vacantes encontradas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-[#1a1a1a] text-white min-h-screen">
+  <!-- Header con botones de filtro -->
+  <header
+    class="w-full px-6 py-4 bg-[#111] shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="flex flex-wrap gap-3">
+      <button onclick="render('todas')" class="bg-[#333] hover:bg-[#444] px-4 py-2 rounded text-sm">Todas</button>
+      <button onclick="render('mayor')" class="bg-[#333] hover:bg-[#444] px-4 py-2 rounded text-sm">Mayor sueldo</button>
+      <button onclick="render('menor')" class="bg-[#333] hover:bg-[#444] px-4 py-2 rounded text-sm">Menor sueldo</button>
+      <button onclick="abrirMapa()" class="bg-[#2563eb] hover:bg-[#1d4ed8] px-4 py-2 rounded text-sm">Localizar en el mapa</button>
+      <button class="bg-[#333] hover:bg-[#444] px-4 py-2 rounded text-sm"><a target="_blank" href="cards.html">Equipo</a></button>
+      <button onclick="descargarJSON()" class="bg-[#333] hover:bg-[#444] px-4 py-2 rounded text-sm">Descargar JSON</button>
+      <button onclick="descargarCSV()" class="bg-[#333] hover:bg-[#444] px-4 py-2 rounded text-sm">Descargar CSV</button>
+      <button onclick="descargarExcel()" class="bg-[#333] hover:bg-[#444] px-4 py-2 rounded text-sm">Descargar Excel</button>
+    </div>
+    <button onclick="goBack()" class="text-sm text-gray-300 hover:text-white">Regresar al buscador</button>
+  </header>
+
+  <!-- Contenido principal -->
+  <main class="p-6">
+
+    <!-- Contenedor horizontal de tarjetas -->
+    <div id="vacantesContainer"
+      class="flex overflow-x-auto gap-4 py-4 px-1 snap-x snap-mandatory md:grid md:grid-cols-3 md:gap-6 md:overflow-visible">
+      <!-- Tarjetas se insertan aquí -->
+    </div>
+    <footer class="fixed bottom-0 w-full bg-gray-100 text-center py-2 border-t border-gray-300 z-50">
+      <p class="text-sm text-gray-600">Datos obtenidos solo con fines educativos</p>
+    </footer>
+  </main>
+
+  <script>
+    let vacantes = [];
+
+    // Función para obtener las vacantes desde localStorage o fallback
+    async function getVacantes() {
+      const stored = localStorage.getItem('vacantes');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          const arr = Array.isArray(parsed) ? parsed : (parsed.vacantes || parsed.data || []);
+          // Filtrar vacantes con sueldo válido > 0
+          return arr.filter(v => v && v.sueldo && parseFloat(String(v.sueldo).replace(/[^\d.]/g, '')) > 0);
+        } catch (e) {
+          console.warn('Error parsing vacantes from localStorage:', e);
+        }
+      }
+      // fallback si quieres cargar archivo externo
+      return [];
+    }
+
+    // Función para renderizar las vacantes según filtro
+    async function render(filtro = 'todas') {
+      if (!vacantes.length) vacantes = await getVacantes();
+      let vacs = [...vacantes];
+
+      if (filtro === 'mayor') {
+        vacs.sort((a, b) => {
+          const sa = obtenerNumeroSueldo(a.sueldo);
+          const sb = obtenerNumeroSueldo(b.sueldo);
+          return sb - sa; // orden descendente
+        });
+      } else if (filtro === 'menor') {
+        vacs.sort((a, b) => {
+          const sa = obtenerNumeroSueldo(a.sueldo);
+          const sb = obtenerNumeroSueldo(b.sueldo);
+          return sa - sb; // orden ascendente
+        });
+      }
+
+      function obtenerNumeroSueldo(sueldo) {
+        if (!sueldo) return 0;
+        // Si es un rango tipo "10,000 - 15,000", toma el promedio
+        if (String(sueldo).includes('-')) {
+          const [min, max] = String(sueldo)
+            .split('-')
+            .map(v => parseFloat(v.replace(/[^\d.]/g, '')) || 0);
+          return (min + max) / 2;
+        }
+        // Si es un valor único, lo convierte a número
+        return parseFloat(String(sueldo).replace(/[^\d.]/g, '')) || 0;
+      }
+
+      const container = document.getElementById('vacantesContainer');
+      container.innerHTML = '';
+
+      if (vacs.length === 0) {
+        container.innerHTML = '<p class="text-gray-400">No hay vacantes para mostrar.</p>';
+        return;
+      }
+
+      vacs.forEach(v => {
+        const card = document.createElement('div');
+        card.className = 'bg-[#222] p-4 rounded shadow hover:shadow-lg transition cursor-pointer snap-center md:snap-none';
+
+        // Ajusta los campos según tu estructura de vacante
+        card.innerHTML = `
+          <h3 class="text-xl font-semibold mb-2">${v.nombreVacante || 'Sin título'}</h3>
+          <p class="mb-1">${v.empresa || 'Empresa no especificada'}</p>
+          <p class="mb-1">Ubicación: ${v.ubicacion || 'No disponible'}</p>
+          <p class="mb-1">Sueldo: <strong>${v.sueldo || 'No especificado'}</strong></p>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // Descargar vacantes como JSON
+    function descargarJSON() {
+      if (vacantes.length === 0) return alert('No hay vacantes para descargar.');
+      const dataStr = JSON.stringify(vacantes, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'vacantes.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Descargar vacantes como CSV (solo campos seleccionados)
+    function descargarCSV() {
+      if (vacantes.length === 0) return alert('No hay vacantes para descargar.');
+
+      // Campos que queremos en el CSV
+      const keys = ['nombreVacante', 'empresa', 'ubicacion', 'sueldo', 'descripcion'];
+
+      const csvRows = [];
+      csvRows.push(keys.join(',')); // Encabezado
+
+      vacantes.forEach(v => {
+        const values = keys.map(k => 
+          `"${(v[k] || '').toString().replace(/"/g, '""')}"`
+        );
+        csvRows.push(values.join(','));
+      });
+
+      const csvString = csvRows.join('\n');
+      const blob = new Blob([csvString], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'vacantes.csv';
+      a.click();
+
+      URL.revokeObjectURL(url);
+    }
+
+
+        
+
+    
+      function descargarExcel() {
+        if (vacantes.length === 0) return alert('No hay vacantes para descargar.');
+
+        // Campos que quieres exportar
+        const keys = ['nombreVacante', 'empresa', 'ubicacion', 'sueldo', 'descripcion'];
+
+        // Prepara datos con solo esas columnas
+        const data = vacantes.map(v => {
+          const obj = {};
+          keys.forEach(k => obj[k] = v[k] || '');
+          return obj;
+        });
+
+        // Crea la hoja de cálculo
+        const ws = XLSX.utils.json_to_sheet(data, {header: keys});
+
+        // Crea el libro de trabajo y añade la hoja
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Vacantes");
+
+        // Genera el archivo y descarga
+        XLSX.writeFile(wb, "vacantes.xlsx");
+      }
+    
+
+
+
+    // Función para volver al buscador
+    function goBack() {
+      window.location.href = 'index.html'; // ajusta según nombre y ruta real
+    }
+
+    // Función placeholder para el mapa
+    function abrirMapa() {
+      window.open('mapa.html', '_blank');
+    }
+
+    // Auto-render al cargar la página
+    window.onload = () => {
+      render();
+    };
+
+
+
+  </script>
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+</body>
+
+</html>
+
